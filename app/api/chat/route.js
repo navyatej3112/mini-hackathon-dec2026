@@ -12,7 +12,7 @@ export async function POST(req) {
     return NextResponse.json({ error: 'Invalid JSON body.' }, { status: 400 });
   }
   try {
-    return NextResponse.json(publicReply(await askQuestion(body?.question)));
+    return NextResponse.json(publicReply(await askQuestion(body?.question, { context: body?.context })));
   } catch (e) {
     if (e instanceof ChatUnavailable) {
       return NextResponse.json(

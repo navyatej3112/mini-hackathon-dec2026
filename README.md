@@ -69,6 +69,16 @@ Emma stays inside the sales data, enforced on the server (`lib/scope.js`, `lib/c
 2. The model (OpenRouter, default `anthropic/claude-haiku-5.5`, override with `OPENROUTER_MODEL`) returns JSON only: an intent plus supported filters and metrics. Unknown keys, wrong types or unsupported metrics count as malformed.
 3. Valid filters run through the same `runAnalysis()` the dashboard uses. Replies are either computed from the results or one of the fixed messages in `lib/replies.js`; no model-written text reaches the user. Rejected and malformed requests send no filters, so the dashboard is left as it was.
 
+Questions about the results on screen ("Summarize these results", "What are the main insights from my search?", "What does this chart show?") are answered with no model call. The browser sends the filters that produced the visible results (never unsaved search-bar edits) and which charts are showing; `lib/summary.js` recomputes them with `runAnalysis()` and quotes the same "What this shows" lines (`lib/insights.js`) as the dashboard. With nothing searched it says to run a search first, with zero matches it says so, and with several charts showing it asks which one you mean.
+
+**Follow-ups.** The filters behind the visible results go to the model as the previous search, so "What about last year?", "For that, how many sold?" or "Same but in Cary" change only what was asked and keep the rest (`lib/followup.js`). The model returns just the changed fields, `clearFields` to drop filters, and whether new cities replace or add to the current ones. A clearly new search starts fresh. A follow-up with nothing on screen to refer to gets a short question asking which search is meant.
+
+- **Relative dates** ("this year", "last 6 months") are an enum the model picks and the server resolves from today's date and the data's latest sale date, never from the model's arithmetic. Replies state the range used, and say so when a range runs past the data ("recorded sales run through Nov 30, 2026").
+- **Budget questions about buying now** ("What could I afford with $600K in Holly Springs?") with no dates use the most recent 12 months of recorded sales, and the reply names that period.
+- **Active listings** are not in the data (it is completed sales), so Emma says so, gives the date the sales run through, and suggests a sales question instead.
+- Unrelated questions in the middle of a conversation still get the usual out-of-scope reply.
+- Model calls turn off reasoning and cap output at 600 tokens, because hidden reasoning tokens used to truncate the JSON reply.
+
 Tests: `npm run test:chat` runs `tests/chat-cases.json` offline (simulated model, including hostile and malformed model replies) and, when `OPENROUTER_API_KEY` is set in `.env.local`, live through OpenRouter. Offline and live pass counts are reported separately.
 
 ### Deploy on Vercel

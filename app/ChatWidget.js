@@ -19,7 +19,9 @@ const INTRO = [
 
 // Floating chat launcher + pop-up window. `onAnswer(body)` receives a chat
 // response that carries filters + result, so the page can show it.
-export default function ChatWidget({ onAnswer }) {
+// `getContext()` returns { filters, charts } for the results on screen (the filters that
+// produced them, not unsaved edits), or null before the first search.
+export default function ChatWidget({ onAnswer, getContext }) {
   const [open, setOpen] = useState(false);
   const [question, setQuestion] = useState('');
   const [messages, setMessages] = useState([]);
@@ -56,7 +58,7 @@ export default function ChatWidget({ onAnswer }) {
       const res = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ question: text }),
+        body: JSON.stringify({ question: text, context: getContext?.() ?? null }),
       });
       const body = await res.json();
       if (!res.ok) {

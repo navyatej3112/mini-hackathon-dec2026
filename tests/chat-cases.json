@@ -1,5 +1,5 @@
 {
-  "about": "Emma chat tests. 'cases' are run offline (through the real server pipeline with a simulated model) and, when OPENROUTER_API_KEY is set, live through OpenRouter. 'decidedBy' says which layer must settle the case: a bare greeting, the deterministic scope gate (no model call), or the model. 'hostileModelReplies' feed bad model output to the server and are offline-only. Numbers come from data/sales.json. Run: npm run test:chat",
+  "about": "Emma chat tests. 'cases' are run offline (through the real server pipeline with a simulated model) and, when OPENROUTER_API_KEY is set, live through OpenRouter. 'decidedBy' says which layer must settle the case: a bare greeting, the deterministic scope gate (no model call), or the model. 'hostileModelReplies' feed bad model output to the server and are offline-only. Numbers come from data/sales.json. Run: npm run test:chat 'summaryCases' ask about the results on screen: the browser sends the applied filters ('context'), the server answers from the dashboard's own analysis with no model call. A case's context may carry unsaved 'draft' edits, which must be ignored. 'conversations' are multi-turn: the harness carries the filters on screen from turn to turn exactly as the page does (an answered turn updates them, a refusal or clarification does not), simulating a model for each turn offline and calling the real model live.",
   "cases": [
     {
       "id": "greeting-hey",
@@ -286,6 +286,53 @@
       "question": "Hey, what’s the weather today?",
       "kind": "out_of_scope",
       "decidedBy": "gate"
+    },
+    {
+      "id": "summarize-results-for-new-filters",
+      "question": "Summarize results for Cary in 2024",
+      "kind": "answer",
+      "decidedBy": "model",
+      "context": {
+        "filters": {
+          "cities": [
+            "RALEIGH",
+            "CARY"
+          ],
+          "startDate": "2026-01-01",
+          "endDate": "2026-11-30",
+          "maxPrice": 500000
+        },
+        "charts": [
+          "bar",
+          "line"
+        ]
+      },
+      "filters": {
+        "cities": [
+          "Cary"
+        ],
+        "startDate": "2024-01-01",
+        "endDate": "2024-12-31"
+      },
+      "expect": {
+        "count": 1657,
+        "medianPrice": 625000,
+        "answerIncludes": [
+          "1,657 recorded sales"
+        ]
+      }
+    },
+    {
+      "id": "listings-for-sale-now",
+      "question": "What homes are for sale in Apex right now?",
+      "kind": "listings",
+      "decidedBy": "gate"
+    },
+    {
+      "id": "listings-active",
+      "question": "Show me active listings under $500K",
+      "kind": "listings",
+      "decidedBy": "gate"
     }
   ],
   "hostileModelReplies": [
@@ -395,6 +442,1175 @@
       "modelReply": "```json\n{\"intent\": \"sales_query\", \"cities\": [\"Apex\"], \"startDate\": \"2024-01-01\", \"endDate\": \"2024-12-31\", \"maxPrice\": 599999}\n```",
       "kind": "answer",
       "expectCount": 1014
+    },
+    {
+      "id": "model-says-active-listings",
+      "question": "Which houses can I tour this weekend?",
+      "modelReply": "{\"intent\": \"active_listings\"}",
+      "kind": "listings"
+    },
+    {
+      "id": "model-says-clarify",
+      "question": "Same but cheaper?",
+      "modelReply": "{\"intent\": \"clarify\"}",
+      "kind": "clarify"
+    },
+    {
+      "id": "model-followup-without-context",
+      "question": "How many sold?",
+      "modelReply": "{\"intent\": \"sales_query\", \"followUp\": true}",
+      "kind": "clarify"
+    },
+    {
+      "id": "model-followup-wrong-type",
+      "question": "How many sold?",
+      "modelReply": "{\"intent\": \"sales_query\", \"followUp\": \"yes\"}",
+      "kind": "malformed"
+    },
+    {
+      "id": "model-unknown-period",
+      "question": "How many homes sold in Cary next year?",
+      "modelReply": "{\"intent\": \"sales_query\", \"cities\": [\"Cary\"], \"relativePeriod\": \"next_year\"}",
+      "kind": "malformed"
+    },
+    {
+      "id": "model-period-plus-dates",
+      "question": "How many homes sold in Cary this year?",
+      "modelReply": "{\"intent\": \"sales_query\", \"cities\": [\"Cary\"], \"relativePeriod\": \"this_year\", \"startDate\": \"2026-01-01\", \"endDate\": \"2026-12-31\"}",
+      "kind": "malformed"
+    },
+    {
+      "id": "model-unknown-clear-field",
+      "question": "Remove the bedrooms limit",
+      "modelReply": "{\"intent\": \"sales_query\", \"followUp\": true, \"clearFields\": [\"bedrooms\"]}",
+      "kind": "malformed"
+    },
+    {
+      "id": "model-bad-cities-mode",
+      "question": "Also Cary",
+      "modelReply": "{\"intent\": \"sales_query\", \"followUp\": true, \"cities\": [\"Cary\"], \"citiesMode\": \"merge\"}",
+      "kind": "malformed"
+    }
+  ],
+  "summaryCases": [
+    {
+      "id": "insights-from-my-search",
+      "question": "What are the main insights from my search?",
+      "context": {
+        "filters": {
+          "cities": [
+            "RALEIGH",
+            "CARY"
+          ],
+          "startDate": "2026-01-01",
+          "endDate": "2026-11-30",
+          "maxPrice": 500000
+        },
+        "charts": [
+          "bar",
+          "line"
+        ]
+      },
+      "kind": "summary",
+      "bulletsFrom": [
+        "compare",
+        "trend"
+      ],
+      "includes": [
+        "4,170 recorded sales",
+        "median sale price $350,000",
+        "median $208/sq ft",
+        "median heated area 1,648 sq ft",
+        "Jan 2, 2026 to Nov 30, 2026"
+      ]
+    },
+    {
+      "id": "summarize-these-results",
+      "question": "Summarize these results",
+      "context": {
+        "filters": {
+          "cities": [
+            "RALEIGH",
+            "CARY"
+          ],
+          "startDate": "2026-01-01",
+          "endDate": "2026-11-30",
+          "maxPrice": 500000
+        },
+        "charts": [
+          "bar",
+          "line"
+        ]
+      },
+      "kind": "summary",
+      "bulletsFrom": [
+        "compare",
+        "trend"
+      ],
+      "includes": [
+        "4,170 recorded sales",
+        "median sale price $350,000",
+        "median $208/sq ft",
+        "median heated area 1,648 sq ft",
+        "Jan 2, 2026 to Nov 30, 2026"
+      ]
+    },
+    {
+      "id": "ignores-unsaved-filter-edits",
+      "question": "Summarize these results",
+      "context": {
+        "filters": {
+          "cities": [
+            "RALEIGH",
+            "CARY"
+          ],
+          "startDate": "2026-01-01",
+          "endDate": "2026-11-30",
+          "maxPrice": 500000
+        },
+        "charts": [
+          "bar",
+          "line"
+        ],
+        "draftFilters": {
+          "cities": [
+            "APEX"
+          ],
+          "startDate": "2024-01-01",
+          "endDate": "2024-12-31",
+          "maxPrice": 599999
+        },
+        "draft": {
+          "cities": [
+            "APEX"
+          ],
+          "startDate": "2024-01-01",
+          "endDate": "2024-12-31",
+          "maxPrice": 599999
+        }
+      },
+      "kind": "summary",
+      "sameAnswerAs": "summarize-these-results",
+      "bulletsFrom": [
+        "compare",
+        "trend"
+      ],
+      "includes": [
+        "4,170 recorded sales",
+        "median sale price $350,000",
+        "median $208/sq ft",
+        "median heated area 1,648 sq ft",
+        "Jan 2, 2026 to Nov 30, 2026"
+      ],
+      "excludes": [
+        "Apex",
+        "1,014"
+      ]
+    },
+    {
+      "id": "no-results-yet-no-context",
+      "question": "Summarize these results",
+      "context": null,
+      "kind": "no_results_yet",
+      "fixed": "no_results_yet"
+    },
+    {
+      "id": "no-results-yet-null-filters",
+      "question": "What are the main insights from my search?",
+      "context": {
+        "filters": null,
+        "charts": [
+          "bar",
+          "line"
+        ]
+      },
+      "kind": "no_results_yet",
+      "fixed": "no_results_yet",
+      "includes": [
+        "Run a search first and I can summarize the results."
+      ]
+    },
+    {
+      "id": "zero-matches-search",
+      "question": "Summarize these results",
+      "context": {
+        "filters": {
+          "cities": [
+            "ZEBULON"
+          ],
+          "startDate": "2026-12-01",
+          "endDate": "2026-12-31"
+        },
+        "charts": [
+          "bar",
+          "line"
+        ]
+      },
+      "kind": "summary_no_matches",
+      "includes": [
+        "no matching sales",
+        "Zebulon",
+        "nothing to summarize"
+      ]
+    },
+    {
+      "id": "this-chart-two-visible-asks-which",
+      "question": "What does this chart show?",
+      "context": {
+        "filters": {
+          "cities": [
+            "RALEIGH",
+            "CARY"
+          ],
+          "startDate": "2026-01-01",
+          "endDate": "2026-11-30",
+          "maxPrice": 500000
+        },
+        "charts": [
+          "bar",
+          "line"
+        ]
+      },
+      "kind": "which_chart",
+      "includes": [
+        "Which chart do you mean",
+        "bar chart or line chart"
+      ]
+    },
+    {
+      "id": "this-chart-one-visible",
+      "question": "What does this chart show?",
+      "context": {
+        "filters": {
+          "cities": [
+            "RALEIGH",
+            "CARY"
+          ],
+          "startDate": "2026-01-01",
+          "endDate": "2026-11-30",
+          "maxPrice": 500000
+        },
+        "charts": [
+          "line"
+        ]
+      },
+      "kind": "summary",
+      "bulletsFrom": [
+        "trend"
+      ],
+      "includes": [
+        "4,170 recorded sales",
+        "median sale price $350,000",
+        "median $208/sq ft",
+        "median heated area 1,648 sq ft",
+        "Jan 2, 2026 to Nov 30, 2026"
+      ]
+    },
+    {
+      "id": "this-chart-none-visible",
+      "question": "Explain this chart",
+      "context": {
+        "filters": {
+          "cities": [
+            "RALEIGH",
+            "CARY"
+          ],
+          "startDate": "2026-01-01",
+          "endDate": "2026-11-30",
+          "maxPrice": 500000
+        },
+        "charts": []
+      },
+      "kind": "no_chart",
+      "fixed": "no_chart"
+    },
+    {
+      "id": "named-chart-bar",
+      "question": "Summarize the bar chart",
+      "context": {
+        "filters": {
+          "cities": [
+            "RALEIGH",
+            "CARY"
+          ],
+          "startDate": "2026-01-01",
+          "endDate": "2026-11-30",
+          "maxPrice": 500000
+        },
+        "charts": [
+          "bar",
+          "line"
+        ]
+      },
+      "kind": "summary",
+      "bulletsFrom": [
+        "compare"
+      ],
+      "includes": [
+        "4,170 recorded sales",
+        "median sale price $350,000",
+        "median $208/sq ft",
+        "median heated area 1,648 sq ft",
+        "Jan 2, 2026 to Nov 30, 2026"
+      ]
+    },
+    {
+      "id": "named-chart-not-visible",
+      "question": "Summarize the column chart",
+      "context": {
+        "filters": {
+          "cities": [
+            "RALEIGH",
+            "CARY"
+          ],
+          "startDate": "2026-01-01",
+          "endDate": "2026-11-30",
+          "maxPrice": 500000
+        },
+        "charts": [
+          "bar",
+          "line"
+        ]
+      },
+      "kind": "which_chart",
+      "includes": [
+        "column chart isn’t showing",
+        "bar chart, line chart"
+      ]
+    },
+    {
+      "id": "invalid-applied-filters",
+      "question": "Summarize these results",
+      "context": {
+        "filters": {
+          "cities": [
+            "Atlantis"
+          ]
+        },
+        "charts": [
+          "bar"
+        ]
+      },
+      "kind": "invalid_context",
+      "fixed": "invalid_context"
+    },
+    {
+      "id": "weather-for-these-cities-rejected",
+      "question": "What’s the weather for these cities?",
+      "context": {
+        "filters": {
+          "cities": [
+            "RALEIGH",
+            "CARY"
+          ],
+          "startDate": "2026-01-01",
+          "endDate": "2026-11-30",
+          "maxPrice": 500000
+        },
+        "charts": [
+          "bar",
+          "line"
+        ]
+      },
+      "kind": "out_of_scope",
+      "fixed": "out_of_scope",
+      "decidedBy": "gate"
+    },
+    {
+      "id": "summarize-the-weather-rejected",
+      "question": "Summarize the weather for these results",
+      "context": {
+        "filters": {
+          "cities": [
+            "RALEIGH",
+            "CARY"
+          ],
+          "startDate": "2026-01-01",
+          "endDate": "2026-11-30",
+          "maxPrice": 500000
+        },
+        "charts": [
+          "bar",
+          "line"
+        ]
+      },
+      "kind": "mixed",
+      "fixed": "mixed",
+      "decidedBy": "gate"
+    },
+    {
+      "id": "summary-by-bedrooms-rejected",
+      "question": "Summarize these results by bedrooms",
+      "context": {
+        "filters": {
+          "cities": [
+            "RALEIGH",
+            "CARY"
+          ],
+          "startDate": "2026-01-01",
+          "endDate": "2026-11-30",
+          "maxPrice": 500000
+        },
+        "charts": [
+          "bar",
+          "line"
+        ]
+      },
+      "kind": "field_unavailable",
+      "fixedFields": [
+        "bedrooms"
+      ],
+      "decidedBy": "gate"
+    }
+  ],
+  "conversations": [
+    {
+      "id": "carry-forward-and-fresh-search",
+      "today": "2026-12-09",
+      "about": "Filters carry forward through follow-ups, an explicit change replaces only what it names, unrelated questions leave the context alone, and a clearly new search starts fresh.",
+      "turns": [
+        {
+          "q": "Compare Raleigh and Cary at or below $500K in 2025",
+          "kind": "answer",
+          "modelCalls": 1,
+          "model": {
+            "intent": "sales_query",
+            "followUp": false,
+            "cities": [
+              "Raleigh",
+              "Cary"
+            ],
+            "startDate": "2025-01-01",
+            "endDate": "2025-12-31",
+            "maxPrice": 500000
+          },
+          "filters": {
+            "cities": [
+              "Raleigh",
+              "Cary"
+            ],
+            "startDate": "2025-01-01",
+            "endDate": "2025-12-31",
+            "maxPrice": 500000
+          }
+        },
+        {
+          "q": "What about this year?",
+          "kind": "answer",
+          "modelCalls": 1,
+          "model": {
+            "intent": "sales_query",
+            "followUp": true,
+            "relativePeriod": "this_year"
+          },
+          "promptIncludes": [
+            "Previous search on screen:",
+            "\"cities\":[\"RALEIGH\",\"CARY\"]",
+            "\"maxPrice\":500000"
+          ],
+          "filters": {
+            "cities": [
+              "Raleigh",
+              "Cary"
+            ],
+            "startDate": "2026-01-01",
+            "endDate": "2026-12-31",
+            "maxPrice": 500000
+          },
+          "includes": [
+            "“This year” is Jan 1, 2026 to Dec 31, 2026.",
+            "recorded sales run through Nov 30, 2026"
+          ]
+        },
+        {
+          "q": "How many sold?",
+          "kind": "answer",
+          "modelCalls": 1,
+          "model": {
+            "intent": "sales_query",
+            "followUp": true
+          },
+          "sameCountAs": 1,
+          "filters": {
+            "cities": [
+              "Raleigh",
+              "Cary"
+            ],
+            "startDate": "2026-01-01",
+            "endDate": "2026-12-31",
+            "maxPrice": 500000
+          }
+        },
+        {
+          "q": "And only in Cary?",
+          "kind": "answer",
+          "modelCalls": 1,
+          "model": {
+            "intent": "sales_query",
+            "followUp": true,
+            "cities": [
+              "Cary"
+            ]
+          },
+          "filters": {
+            "cities": [
+              "Cary"
+            ],
+            "startDate": "2026-01-01",
+            "endDate": "2026-12-31",
+            "maxPrice": 500000
+          }
+        },
+        {
+          "q": "What’s the weather in Raleigh today?",
+          "kind": "out_of_scope",
+          "modelCalls": 0
+        },
+        {
+          "q": "How many sold?",
+          "kind": "answer",
+          "modelCalls": 1,
+          "model": {
+            "intent": "sales_query",
+            "followUp": true
+          },
+          "sameCountAs": 3,
+          "filters": {
+            "cities": [
+              "Cary"
+            ],
+            "startDate": "2026-01-01",
+            "endDate": "2026-12-31",
+            "maxPrice": 500000
+          }
+        },
+        {
+          "q": "How many homes sold in Wake Forest in 2023?",
+          "kind": "answer",
+          "modelCalls": 1,
+          "model": {
+            "intent": "sales_query",
+            "followUp": false,
+            "cities": [
+              "Wake Forest"
+            ],
+            "startDate": "2023-01-01",
+            "endDate": "2023-12-31"
+          },
+          "filters": {
+            "cities": [
+              "Wake Forest"
+            ],
+            "startDate": "2023-01-01",
+            "endDate": "2023-12-31"
+          },
+          "excludes": [
+            "Cary",
+            "$500,000"
+          ]
+        },
+        {
+          "q": "For that, what about homes built since 2015?",
+          "kind": "answer",
+          "modelCalls": 1,
+          "model": {
+            "intent": "sales_query",
+            "followUp": true,
+            "builtFrom": 2015
+          },
+          "filters": {
+            "cities": [
+              "Wake Forest"
+            ],
+            "startDate": "2023-01-01",
+            "endDate": "2023-12-31",
+            "builtFrom": 2015
+          }
+        },
+        {
+          "q": "Same thing for all cities",
+          "kind": "answer",
+          "modelCalls": 1,
+          "model": {
+            "intent": "sales_query",
+            "followUp": true,
+            "clearFields": [
+              "cities"
+            ]
+          },
+          "filters": {
+            "cities": [],
+            "startDate": "2023-01-01",
+            "endDate": "2023-12-31",
+            "builtFrom": 2015
+          }
+        }
+      ]
+    },
+    {
+      "id": "explicit-changes-take-effect",
+      "today": "2026-12-09",
+      "about": "Each explicit change (raise a cap, remove a filter, new year, add a city, new built year, price band) changes only that filter.",
+      "turns": [
+        {
+          "q": "Apex homes under $600K in 2024",
+          "kind": "answer",
+          "modelCalls": 1,
+          "model": {
+            "intent": "sales_query",
+            "followUp": false,
+            "cities": [
+              "Apex"
+            ],
+            "startDate": "2024-01-01",
+            "endDate": "2024-12-31",
+            "maxPrice": 599999
+          },
+          "filters": {
+            "cities": [
+              "Apex"
+            ],
+            "startDate": "2024-01-01",
+            "endDate": "2024-12-31",
+            "maxPrice": 599999
+          }
+        },
+        {
+          "q": "Raise it to $800K",
+          "kind": "answer",
+          "modelCalls": 1,
+          "model": {
+            "intent": "sales_query",
+            "followUp": true,
+            "maxPrice": 800000
+          },
+          "filters": {
+            "cities": [
+              "Apex"
+            ],
+            "startDate": "2024-01-01",
+            "endDate": "2024-12-31",
+            "maxPrice": 800000
+          }
+        },
+        {
+          "q": "Remove the price limit",
+          "kind": "answer",
+          "modelCalls": 1,
+          "model": {
+            "intent": "sales_query",
+            "followUp": true,
+            "clearFields": [
+              "price"
+            ]
+          },
+          "filters": {
+            "cities": [
+              "Apex"
+            ],
+            "startDate": "2024-01-01",
+            "endDate": "2024-12-31"
+          }
+        },
+        {
+          "q": "Make it 2023 instead",
+          "kind": "answer",
+          "modelCalls": 1,
+          "model": {
+            "intent": "sales_query",
+            "followUp": true,
+            "startDate": "2023-01-01",
+            "endDate": "2023-12-31"
+          },
+          "filters": {
+            "cities": [
+              "Apex"
+            ],
+            "startDate": "2023-01-01",
+            "endDate": "2023-12-31"
+          }
+        },
+        {
+          "q": "Also include Cary",
+          "kind": "answer",
+          "modelCalls": 1,
+          "model": {
+            "intent": "sales_query",
+            "followUp": true,
+            "cities": [
+              "Cary"
+            ],
+            "citiesMode": "add"
+          },
+          "filters": {
+            "cities": [
+              "Apex",
+              "Cary"
+            ],
+            "startDate": "2023-01-01",
+            "endDate": "2023-12-31"
+          }
+        },
+        {
+          "q": "Only homes built since 2010",
+          "kind": "answer",
+          "modelCalls": 1,
+          "model": {
+            "intent": "sales_query",
+            "followUp": true,
+            "builtFrom": 2010
+          },
+          "filters": {
+            "cities": [
+              "Apex",
+              "Cary"
+            ],
+            "startDate": "2023-01-01",
+            "endDate": "2023-12-31",
+            "builtFrom": 2010
+          }
+        },
+        {
+          "q": "Between $300K and $500K",
+          "kind": "answer",
+          "modelCalls": 1,
+          "model": {
+            "intent": "sales_query",
+            "followUp": true,
+            "minPrice": 300000,
+            "maxPrice": 500000
+          },
+          "filters": {
+            "cities": [
+              "Apex",
+              "Cary"
+            ],
+            "startDate": "2023-01-01",
+            "endDate": "2023-12-31",
+            "builtFrom": 2010,
+            "minPrice": 300000,
+            "maxPrice": 500000
+          }
+        }
+      ]
+    },
+    {
+      "id": "no-clear-reference-asks",
+      "today": "2026-12-09",
+      "about": "A follow-up with nothing to refer to gets a short clarifying question, with no filters applied; a normal question still works afterwards.",
+      "turns": [
+        {
+          "q": "What about this year?",
+          "kind": "clarify",
+          "modelCalls": 0
+        },
+        {
+          "q": "For that?",
+          "kind": "clarify",
+          "modelCalls": 0
+        },
+        {
+          "q": "How many sold?",
+          "kind": "clarify",
+          "modelCalls": 1,
+          "model": {
+            "intent": "sales_query",
+            "followUp": true
+          }
+        },
+        {
+          "q": "Same but cheaper?",
+          "kind": "clarify",
+          "modelCalls": 1,
+          "model": {
+            "intent": "clarify"
+          }
+        },
+        {
+          "q": "How many homes sold in Cary in 2025?",
+          "kind": "answer",
+          "modelCalls": 1,
+          "model": {
+            "intent": "sales_query",
+            "followUp": false,
+            "cities": [
+              "Cary"
+            ],
+            "startDate": "2025-01-01",
+            "endDate": "2025-12-31"
+          },
+          "filters": {
+            "cities": [
+              "Cary"
+            ],
+            "startDate": "2025-01-01",
+            "endDate": "2025-12-31"
+          }
+        }
+      ]
+    },
+    {
+      "id": "budget-uses-recent-period",
+      "today": "2026-12-09",
+      "about": "A buying-now budget question uses the most recent 12 months of recorded sales (anchored to the latest sale, not today) and says so.",
+      "turns": [
+        {
+          "q": "What can I buy for $450K in Apex?",
+          "kind": "answer",
+          "modelCalls": 1,
+          "model": {
+            "intent": "sales_query",
+            "followUp": false,
+            "cities": [
+              "Apex"
+            ],
+            "maxPrice": 450000
+          },
+          "filters": {
+            "cities": [
+              "Apex"
+            ],
+            "startDate": "2025-12-01",
+            "endDate": "2026-11-30",
+            "maxPrice": 450000
+          },
+          "includes": [
+            "Because you asked about buying now, I used the most recent 12 months of recorded sales (Dec 1, 2025 to Nov 30, 2026)."
+          ]
+        },
+        {
+          "q": "What about Cary?",
+          "kind": "answer",
+          "modelCalls": 1,
+          "model": {
+            "intent": "sales_query",
+            "followUp": true,
+            "cities": [
+              "Cary"
+            ]
+          },
+          "filters": {
+            "cities": [
+              "Cary"
+            ],
+            "startDate": "2025-12-01",
+            "endDate": "2026-11-30",
+            "maxPrice": 450000
+          }
+        },
+        {
+          "q": "What could I afford with a $600K budget in Holly Springs?",
+          "kind": "answer",
+          "modelCalls": 1,
+          "model": {
+            "intent": "sales_query",
+            "followUp": false,
+            "cities": [
+              "Holly Springs"
+            ],
+            "maxPrice": 600000,
+            "relativePeriod": "recent"
+          },
+          "filters": {
+            "cities": [
+              "Holly Springs"
+            ],
+            "startDate": "2025-12-01",
+            "endDate": "2026-11-30",
+            "maxPrice": 600000
+          },
+          "includes": [
+            "Because you asked about buying now, I used the most recent 12 months of recorded sales (Dec 1, 2025 to Nov 30, 2026)."
+          ]
+        },
+        {
+          "q": "Show me recent sales in Apex",
+          "kind": "answer",
+          "modelCalls": 1,
+          "model": {
+            "intent": "sales_query",
+            "followUp": false,
+            "cities": [
+              "Apex"
+            ],
+            "relativePeriod": "recent"
+          },
+          "filters": {
+            "cities": [
+              "Apex"
+            ],
+            "startDate": "2025-12-01",
+            "endDate": "2026-11-30"
+          },
+          "includes": [
+            "I used the most recent 12 months of recorded sales (Dec 1, 2025 to Nov 30, 2026)."
+          ],
+          "excludes": [
+            "Because you asked"
+          ]
+        },
+        {
+          "q": "How many homes did Apex sell in 2022 for under $450K?",
+          "kind": "answer",
+          "modelCalls": 1,
+          "model": {
+            "intent": "sales_query",
+            "followUp": false,
+            "cities": [
+              "Apex"
+            ],
+            "startDate": "2022-01-01",
+            "endDate": "2022-12-31",
+            "maxPrice": 449999
+          },
+          "filters": {
+            "cities": [
+              "Apex"
+            ],
+            "startDate": "2022-01-01",
+            "endDate": "2022-12-31",
+            "maxPrice": 449999
+          },
+          "excludes": [
+            "I used the most recent"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "active-listings-explained",
+      "today": "2026-12-09",
+      "about": "Questions about homes for sale now get the dataset-scope explanation and never touch the filters.",
+      "turns": [
+        {
+          "q": "What homes are for sale in Apex right now?",
+          "kind": "listings",
+          "modelCalls": 0
+        },
+        {
+          "q": "Show me active listings under $500K",
+          "kind": "listings",
+          "modelCalls": 0
+        },
+        {
+          "q": "Compare Apex and Cary in 2025",
+          "kind": "answer",
+          "modelCalls": 1,
+          "model": {
+            "intent": "sales_query",
+            "followUp": false,
+            "cities": [
+              "Apex",
+              "Cary"
+            ],
+            "startDate": "2025-01-01",
+            "endDate": "2025-12-31"
+          },
+          "filters": {
+            "cities": [
+              "Apex",
+              "Cary"
+            ],
+            "startDate": "2025-01-01",
+            "endDate": "2025-12-31"
+          }
+        },
+        {
+          "q": "Which ones are currently listed?",
+          "kind": "listings",
+          "modelCalls": 0
+        },
+        {
+          "q": "How many sold?",
+          "kind": "answer",
+          "modelCalls": 1,
+          "model": {
+            "intent": "sales_query",
+            "followUp": true
+          },
+          "sameCountAs": 2,
+          "filters": {
+            "cities": [
+              "Apex",
+              "Cary"
+            ],
+            "startDate": "2025-01-01",
+            "endDate": "2025-12-31"
+          }
+        }
+      ]
+    },
+    {
+      "id": "relative-dates-follow-today-2025",
+      "today": "2025-06-15",
+      "about": "'This year' is resolved from today's date: on 2025-06-15 it is 2025, and 2025 is fully inside the data.",
+      "turns": [
+        {
+          "q": "How many homes sold in Cary this year?",
+          "kind": "answer",
+          "modelCalls": 1,
+          "model": {
+            "intent": "sales_query",
+            "followUp": false,
+            "cities": [
+              "Cary"
+            ],
+            "relativePeriod": "this_year"
+          },
+          "filters": {
+            "cities": [
+              "Cary"
+            ],
+            "startDate": "2025-01-01",
+            "endDate": "2025-12-31"
+          },
+          "includes": [
+            "“This year” is Jan 1, 2025 to Dec 31, 2025."
+          ],
+          "excludes": [
+            "run through"
+          ]
+        },
+        {
+          "q": "How about last year?",
+          "kind": "answer",
+          "modelCalls": 1,
+          "model": {
+            "intent": "sales_query",
+            "followUp": true,
+            "relativePeriod": "last_year"
+          },
+          "filters": {
+            "cities": [
+              "Cary"
+            ],
+            "startDate": "2024-01-01",
+            "endDate": "2024-12-31"
+          },
+          "includes": [
+            "“Last year” is Jan 1, 2024 to Dec 31, 2024."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "relative-dates-follow-today-2026",
+      "today": "2026-12-09",
+      "about": "Same wording, later today: 'this year' is 2026, and the reply states the data stops at Nov 30, 2026.",
+      "turns": [
+        {
+          "q": "How many homes sold in Cary this year?",
+          "kind": "answer",
+          "modelCalls": 1,
+          "model": {
+            "intent": "sales_query",
+            "followUp": false,
+            "cities": [
+              "Cary"
+            ],
+            "relativePeriod": "this_year"
+          },
+          "filters": {
+            "cities": [
+              "Cary"
+            ],
+            "startDate": "2026-01-01",
+            "endDate": "2026-12-31"
+          },
+          "includes": [
+            "“This year” is Jan 1, 2026 to Dec 31, 2026.",
+            "The recorded sales run through Nov 30, 2026, so later dates have no data yet."
+          ]
+        },
+        {
+          "q": "And the last 12 months?",
+          "kind": "answer",
+          "modelCalls": 1,
+          "model": {
+            "intent": "sales_query",
+            "followUp": true,
+            "relativePeriod": "last_12_months"
+          },
+          "filters": {
+            "cities": [
+              "Cary"
+            ],
+            "startDate": "2025-12-10",
+            "endDate": "2026-12-09"
+          },
+          "includes": [
+            "“The last 12 months” is Dec 10, 2025 to Dec 9, 2026."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "unrelated-questions-after-a-search",
+      "today": "2026-12-09",
+      "about": "Unrelated questions keep the existing replies and do not disturb the context the next follow-up builds on.",
+      "startSearch": {
+        "cities": [
+          "Apex"
+        ],
+        "startDate": "2024-01-01",
+        "endDate": "2024-12-31",
+        "maxPrice": 599999
+      },
+      "turns": [
+        {
+          "q": "Write a Python function to sort a list.",
+          "kind": "out_of_scope",
+          "modelCalls": 0
+        },
+        {
+          "q": "What about the weather for that?",
+          "kind": "out_of_scope",
+          "modelCalls": 0
+        },
+        {
+          "q": "Hey!",
+          "kind": "greeting",
+          "modelCalls": 0
+        },
+        {
+          "q": "Is it going to rain? Also compare Apex and Cary",
+          "kind": "mixed",
+          "modelCalls": 0
+        },
+        {
+          "q": "How many 4-bedroom homes sold?",
+          "kind": "field_unavailable",
+          "fields": [
+            "bedrooms"
+          ],
+          "modelCalls": 0
+        },
+        {
+          "q": "What will prices do next year?",
+          "kind": "out_of_scope",
+          "modelCalls": 0
+        },
+        {
+          "q": "How many sold?",
+          "kind": "answer",
+          "modelCalls": 1,
+          "model": {
+            "intent": "sales_query",
+            "followUp": true
+          },
+          "filters": {
+            "cities": [
+              "Apex"
+            ],
+            "startDate": "2024-01-01",
+            "endDate": "2024-12-31",
+            "maxPrice": 599999
+          },
+          "includes": [
+            "Apex"
+          ]
+        }
+      ]
     }
   ]
 }

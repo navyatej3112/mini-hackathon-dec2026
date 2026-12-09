@@ -80,6 +80,8 @@ export default function Explorer({ meta }) {
   const [draft, setDraft] = useState(defaults); // what the search bar shows; applied on Search
   const [filters, setFilters] = useState(defaults); // what the results show
   const [result, setResult] = useState(null);
+  // The filters that produced the visible `result`. Emma summarizes these, never the unsaved edits in `draft`.
+  const [resultFilters, setResultFilters] = useState(null);
   const [searched, setSearched] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -115,7 +117,7 @@ export default function Explorer({ meta }) {
       });
       const body = await res.json();
       if (!res.ok) throw new Error(body.error || 'Could not compute results.');
-      if (id === reqId.current) setResult(body.result);
+      if (id === reqId.current) { setResult(body.result); setResultFilters(f); }
     } catch (e) {
       if (id === reqId.current) setError(e.message || 'Could not compute results.');
     } finally {
@@ -198,7 +200,11 @@ export default function Explorer({ meta }) {
       const res = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ question: text }),
+        body: JSON.stringify({
+          question: text,
+          // What is on screen right now, so "summarize these results" can be answered without a model call.
+          context: result && resultFilters ? { filters: resultFilters, charts: views } : null,
+        }),
       });
       const body = await res.json();
       if (!res.ok) {
@@ -213,6 +219,7 @@ export default function Explorer({ meta }) {
           setFilters(body.filters);
           setDraft(body.filters);
           setResult(body.result);
+          setResultFilters(body.filters);
           setSearched(true);
           setLoading(false);
           setError('');
