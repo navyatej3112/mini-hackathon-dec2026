@@ -179,8 +179,36 @@
       }
     },
     {
+      "id": "market-fuquay-short-name",
+      "question": "How's the market in Fuquay?",
+      "kind": "answer",
+      "decidedBy": "model",
+      "filters": {
+        "cities": [
+          "Fuquay-Varina"
+        ],
+        "startDate": "2025-12-01",
+        "endDate": "2026-11-30"
+      },
+      "expect": {
+        "count": 1029,
+        "medianPrice": 474000,
+        "answerIncludes": [
+          "1,029 recorded sales",
+          "Fuquay Varina",
+          "Trend:"
+        ]
+      }
+    },
+    {
       "id": "weather",
       "question": "What’s the weather in Raleigh today?",
+      "kind": "out_of_scope",
+      "decidedBy": "gate"
+    },
+    {
+      "id": "weather-fuquay",
+      "question": "What's the weather in Fuquay today?",
       "kind": "out_of_scope",
       "decidedBy": "gate"
     },
