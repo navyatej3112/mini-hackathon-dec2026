@@ -1,0 +1,21 @@
+{
+  "name": "wake-home-sales-explorer",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "data": "node scripts/build-data.mjs",
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "test:chat": "node scripts/chat-eval.mjs"
+  },
+  "dependencies": {
+    "next": "^16.5.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "exceljs": "^4.4.0"
+  }
+}

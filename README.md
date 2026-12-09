@@ -39,3 +39,32 @@ Before you tell your story, do these steps:
    - How well your team works together
 
 Good luck!
+
+---
+
+## Wake County Home Sales Explorer (the app in this repo)
+
+A one-page Next.js app over the cleaned REALINFO sheet: city / sale-year / max-price filters, sale count, median price, median heated area, a city comparison chart, and an "Ask about Wake County home sales" box.
+
+### Run locally
+
+```bash
+npm install
+npm run data        # only if data/sales.json is missing or the workbook changed (~90 s)
+echo 'OPENROUTER_API_KEY=your-key' > .env.local   # optional; without it chat is off, filters still work
+npm run dev         # http://localhost:3000
+npm run build && npm start   # production
+npm run test:chat   # chat eval (offline layer always; live model layer when the key is set)
+```
+
+### Data
+
+`npm run data` streams `RealEstData12072026.xlsx` (sheet `REALINFO`, git-ignored) and keeps qualified (`Disq_and_Qual_flag` A) one-family (`TYPE_AND_USE` 01) rows with `NUMBER_OF_CARDS` 01, a valid sale date, positive price and heated area, deduplicated by `REAL_ESTATE_ID` (latest sale kept). It writes `data/sales.json` (city, date, price, sq ft only; no owner or mailing data) and `data/build-report.json` (filter funnel and test-query diagnostics). City is `PHYSICAL_CITY`.
+
+### Chat
+
+The model (OpenRouter, default `anthropic/claude-haiku-5.5`, override with `OPENROUTER_MODEL`) only translates the question into filters. The server validates them, runs the same `runAnalysis()` the dashboard uses, and writes the answer from the computed numbers. Test questions with expected answers: `tests/chat-cases.json`.
+
+### Deploy on Vercel
+
+Import the repo (framework: Next.js), commit `data/sales.json`, and set `OPENROUTER_API_KEY` (and optionally `OPENROUTER_MODEL`) as environment variables. No other config is needed; `next.config.mjs` bundles the dataset with the functions.

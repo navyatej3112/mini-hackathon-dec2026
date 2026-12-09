@@ -2,3 +2,16 @@
 .agents/
 .env
 skills-lock.json
+.claude/settings.local.json
+node_modules
+
+# Raw Wake County workbook (170 MB, contains owner names and mailing addresses)
+RealEstData12072026.xlsx
+*.xlsx
+
+# Next.js / Node
+node_modules/
+.next/
+.env.local
+.env*.local
+.vercel/
