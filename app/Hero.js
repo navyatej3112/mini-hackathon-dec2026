@@ -39,12 +39,22 @@ function YearInput({ value, onChange, placeholder, min, max, id }) {
         const v = e.target.value;
         setDraft(v);
         if (v === '') onChange(null);
-        else if (/^\d{4}$/.test(v)) onChange(Number(v));
+        else if (/^\d{4}$/.test(v)) {
+          const n = max != null && Number(v) > max ? max : Number(v); // no future build years
+          if (n !== Number(v)) setDraft(String(n));
+          onChange(n);
+        }
       }} />
   );
 }
 
 const numberOrNull = (v) => (v === '' ? null : Number(v));
+
+// Today's date in the visitor's time zone, as YYYY-MM-DD.
+function localToday() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
 
 export default function Hero({ meta, draft, setDraft, onSearch, busy, defaults, onReset }) {
   const [open, setOpen] = useState(null); // 'city' | 'price' | null
@@ -52,6 +62,11 @@ export default function Hero({ meta, draft, setDraft, onSearch, busy, defaults, 
   const [cityQuery, setCityQuery] = useState('');
   const bar = useRef(null);
   const uid = useId();
+  // Latest selectable sale date. Starts at the last recorded sale (same on server
+  // and client, so no hydration mismatch), then moves to the visitor's today.
+  const [today, setToday] = useState(meta.maxDate);
+  useEffect(() => { setToday(localToday()); }, []);
+  const noFuture = (v) => (v && v > today ? today : v || null);
 
   useEffect(() => {
     if (!open) return;
@@ -189,12 +204,12 @@ export default function Hero({ meta, draft, setDraft, onSearch, busy, defaults, 
           {more && (
             <div className="more-panel" id={`${uid}-more`}>
               <label>Sold from
-                <input type="date" value={draft.startDate || ''} min={meta.minDate} max={meta.maxDate}
-                  onChange={(e) => set({ startDate: e.target.value || null })} />
+                <input type="date" value={draft.startDate || ''} min={meta.minDate} max={today}
+                  onChange={(e) => set({ startDate: noFuture(e.target.value) })} />
               </label>
               <label>Sold through
-                <input type="date" value={draft.endDate || ''} min={meta.minDate}
-                  onChange={(e) => set({ endDate: e.target.value || null })} />
+                <input type="date" value={draft.endDate || ''} min={meta.minDate} max={today}
+                  onChange={(e) => set({ endDate: noFuture(e.target.value) })} />
               </label>
               {meta.hasYearBuilt && (
                 <>
