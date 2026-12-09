@@ -81,6 +81,88 @@ Questions about the results on screen ("Summarize these results", "What are the 
 
 Tests: `npm run test:chat` runs `tests/chat-cases.json` offline (simulated model, including hostile and malformed model replies) and, when `OPENROUTER_API_KEY` is set in `.env.local`, live through OpenRouter. Offline and live pass counts are reported separately.
 
+### System design
+
+**Core principle: the AI turns a question into filters, and code computes every number.** The dashboard and the chat call the same `runAnalysis()` function, so their figures always agree, and the model never writes text that reaches the user.
+
+```mermaid
+flowchart TB
+  subgraph OFF["Offline data pipeline (npm run data)"]
+    X["RealEstData12072026.xlsx<br/>474,545 rows, 170 MB"] --> B["scripts/build-data.mjs<br/>stream rows, filter, dedupe"]
+    B --> S["data/sales.json<br/>328,427 sales, columnar"]
+    B --> R["data/build-report.json<br/>filter funnel + diagnostics"]
+  end
+
+  subgraph SRV["Next.js server (Node)"]
+    D["lib/data.js<br/>load once into typed arrays"] --> A["lib/analysis.js<br/>runAnalysis(): counts, medians,<br/>$/sq ft, trends, price bands"]
+    A --> I["lib/insights.js<br/>plain-English takeaways (no AI)"]
+    AN["POST /api/analyze"] --> A
+    CH["POST /api/chat"] --> P["chat pipeline<br/>lib/chat-core.js"]
+    P --> A
+  end
+
+  subgraph WEB["Browser"]
+    H["Hero search bar"] --> AN
+    DB["Dashboard: tiles, bar / line /<br/>distribution / table, CSV, share link"]
+    E["Emma chat widget"] --> CH
+  end
+
+  S --> D
+  AN --> DB
+  CH --> E
+  CH -. "same filters + result" .-> DB
+```
+
+#### Components
+
+| Layer | Files | Responsibility |
+|---|---|---|
+| Extract / transform / load | `scripts/build-data.mjs` | Streams the workbook row by row (never loads 170 MB at once). Keeps qualified (flag A), one-family (type 01), single-card sales with a valid date, positive price and heated area. Keeps the latest sale per property. Drops owner names and mailing addresses at read time. |
+| Data access | `lib/data.js` | Loads `data/sales.json` once per server process into typed arrays (city, date, price, sq ft, year built). |
+| Analysis | `lib/analysis.js` | `validateFilters()` + `analyze()`: the only place numbers are computed. Returns totals, per-city rows, a monthly or yearly trend series and price bands. |
+| Insights | `lib/insights.js` | Turns a result into "What this shows" sentences (highest vs lowest city, $/sq ft leader, trend, busiest year). Deterministic and free. |
+| Chat | `lib/chat-core.js`, `lib/scope.js`, `lib/followup.js`, `lib/summary.js`, `lib/replies.js`, `lib/answer.js` | Scope enforcement, model call, reply validation, follow-ups, relative dates and answer text (see below). |
+| API | `app/api/analyze`, `app/api/chat` | Thin route handlers; validation lives in `lib/`. |
+| UI | `app/Hero.js`, `app/Explorer.js`, `app/charts.js` | Search bar with inline validation, dashboard, hand-built SVG/HTML charts (no chart library), Emma chat widget. |
+
+#### Chat request flow
+
+Each step can end the request. Only step 4 spends tokens.
+
+| # | Step | Where | Tokens |
+|---|---|---|---|
+| 1 | Bare greeting gets a fixed reply | `scope.js` `isGreeting` | 0 |
+| 2 | "Summarize these results" / "what does this chart show" is answered from the page's own filters by rerunning `runAnalysis()` and quoting `insights.js` | `summary.js` | 0 |
+| 3 | Keyword gate: off-topic, mixed, forecast and missing-field questions (bedrooms, ZIP…) get a fixed reply. A Wake County city name or a market word counts as on-topic. | `scope.js` `gateQuestion` | 0 |
+| 4 | Model call (OpenRouter, default `anthropic/claude-haiku-5.5`): temperature 0, reasoning off, 600-token cap. Returns **JSON only**: intent, filters, relative-period enum, follow-up flags. Context is the current search filters, not the chat history. | `chat-core.js` `parseQuestion` | ~1–1.4K |
+| 5 | Strict schema check: unknown keys, wrong types, values outside the allowed lists → `malformed`. | `scope.js` `validateModelReply` | 0 |
+| 6 | Follow-ups merge into the on-screen filters. Relative periods ("last 6 months") become dates using today's date and the data's last sale date, never the model's arithmetic. | `followup.js` | 0 |
+| 7 | Filter validation: unknown city, bad date or year rejects the whole request (nothing is silently dropped). | `analysis.js` `validateFilters` | 0 |
+| 8 | `runAnalysis()`, then a templated answer filled with computed numbers, plus a takeaway and a trend line. | `analysis.js`, `answer.js` | 0 |
+| 9 | `publicReply()` sends filters + result only for answered questions, so a rejected reply can't change the dashboard. | `chat-core.js` | 0 |
+
+#### Design decisions and trade-offs
+
+- **One source of truth.** Chat answers and charts come from the same function and the same result object; an answer that updates the dashboard shows exactly the numbers in the reply.
+- **Model output is limited to fixed options, not free text.** The model picks intents, cities, dates and enums; every sentence the user reads is server-owned (`answer.js`, `replies.js`). This removes a whole class of made-up numbers and prompt-injection output.
+- **Token budget.** Greetings, result summaries, gated questions, chart insights and all dashboard searches use zero tokens. A real question costs one model call of about 1,000–1,400 tokens, and the chat widget shows tokens per answer and per session. Sending the current filters instead of the conversation keeps every call the same small size.
+- **JSON file instead of a database.** The dataset is read-only and 10.7 MB, so it is kept in memory with no infrastructure. Warm queries take about 5 ms for one city and one year, and about 0.25 s for all 328K sales. A refreshed or much larger dataset would move to SQLite or Postgres with indexes on city and date.
+- **Honest statistics.** Trend medians need at least 5 sales per period (otherwise a gap). City rankings need at least 20 sales. Prices are not adjusted for inflation, and the UI says so. `build-report.json` records how many rows each cleaning step removed.
+- **Deterministic gate before the model.** Cheap and resistant to injection, but a keyword list can wrongly block real questions ("How's the market in Fuquay?" did). Fixed with a city-name check, and the case is now in the eval.
+- **Privacy.** Owner and mailing fields never enter the app data. The API key is server-side only (`.env` / `.env.local`, git-ignored).
+
+#### Evaluation
+
+`npm run test:chat` runs `tests/chat-cases.json` in three groups:
+
+| Group | What it checks | Cost |
+|---|---|---|
+| Offline (simulated model) | Every case through the real pipeline with a fake model. It checks the decision path (greeting / summary / gate / model), exact counts and medians computed from the data, exact fixed-reply text, and 25 hostile or malformed model replies (prose, code, extra keys, wrong types, injected text) that must never reach the screen. **74/74 checks pass.** | 0 tokens, so it runs on every change |
+| Live pipeline | The same cases through OpenRouter, exactly as the app runs | Real tokens |
+| Live model only | The gate is bypassed, so the model alone must also refuse out-of-scope questions | Real tokens |
+
+Expected values are computed from the data (for example, Apex 2024 under $600K = 1,014 sales, median $471,000), so the eval checks that numbers are correct, not that replies sound plausible.
+
 ### Deploy on Vercel
 
 Import the repo (framework: Next.js), commit `data/sales.json`, and set `OPENROUTER_API_KEY` (and optionally `OPENROUTER_MODEL`) as environment variables. No other config is needed; `next.config.mjs` bundles the dataset with the functions.
