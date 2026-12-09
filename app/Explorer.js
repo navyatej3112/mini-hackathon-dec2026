@@ -237,7 +237,8 @@ export default function Explorer({ meta }) {
   return (
     <div className="app">
       <div ref={heroRef}>
-        <Hero meta={meta} draft={draft} setDraft={setDraft} busy={loading} onSearch={() => search(draft)} />
+        <Hero meta={meta} draft={draft} setDraft={setDraft} busy={loading} onSearch={() => search(draft)}
+          defaults={defaults} onReset={() => setDraft(defaults)} />
       </div>
 
       {searched && (

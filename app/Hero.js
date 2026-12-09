@@ -46,7 +46,7 @@ function YearInput({ value, onChange, placeholder, min, max, id }) {
 
 const numberOrNull = (v) => (v === '' ? null : Number(v));
 
-export default function Hero({ meta, draft, setDraft, onSearch, busy }) {
+export default function Hero({ meta, draft, setDraft, onSearch, busy, defaults, onReset }) {
   const [open, setOpen] = useState(null); // 'city' | 'price' | null
   const [more, setMore] = useState(false);
   const [cityQuery, setCityQuery] = useState('');
@@ -79,6 +79,10 @@ export default function Hero({ meta, draft, setDraft, onSearch, busy }) {
   if (draft.minPrice && draft.maxPrice && draft.minPrice > draft.maxPrice) problem = 'The minimum price is above the maximum price.';
   else if (draft.startDate && draft.endDate && draft.startDate > draft.endDate) problem = 'The start date is after the end date.';
   else if (draft.builtFrom && draft.builtThrough && draft.builtFrom > draft.builtThrough) problem = '“Built from” is after “Built through”.';
+
+  const FIELDS = ['startDate', 'endDate', 'minPrice', 'maxPrice', 'builtFrom', 'builtThrough'];
+  const changed = !!defaults && (draft.cities.length > 0 || FIELDS.some((k) => (draft[k] ?? null) !== (defaults[k] ?? null)));
+  const reset = () => { setOpen(null); setCityQuery(''); onReset?.(); };
 
   const moreCount = [draft.startDate && year === 'custom', draft.endDate && year === 'custom', draft.builtFrom, draft.builtThrough].filter(Boolean).length;
 
@@ -174,6 +178,14 @@ export default function Hero({ meta, draft, setDraft, onSearch, busy }) {
             More filters{moreCount > 0 && <span className="badge">{moreCount}</span>}
             <span className="caret" aria-hidden="true">{more ? '▴' : '▾'}</span>
           </button>
+          {changed && (
+            <button type="button" className="more-toggle reset-filters" onClick={reset}>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M3 12a9 9 0 1 0 3-6.7" /><path d="M3 4v5h5" />
+              </svg>
+              Reset filters
+            </button>
+          )}
           {more && (
             <div className="more-panel" id={`${uid}-more`}>
               <label>Sold from

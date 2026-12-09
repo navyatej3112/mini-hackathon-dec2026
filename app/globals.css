@@ -278,6 +278,8 @@ table.data tbody tr:hover { background: #f7f8fa; }
 .more-toggle:hover:not(:disabled) { background: rgba(255, 255, 255, 0.26); }
 .more-toggle:focus-visible { outline-color: #fff; }
 .more-toggle .caret { color: #fff; }
+.more-toggle.reset-filters { margin-left: 8px; background: transparent; border-color: rgba(255, 255, 255, 0.35); font-weight: 500; }
+.more-toggle.reset-filters:hover:not(:disabled) { background: rgba(255, 255, 255, 0.18); }
 .badge { background: var(--accent); color: #151515; border-radius: 999px; font-size: 11px; font-weight: 700; padding: 0 7px; line-height: 18px; }
 .more-panel {
   display: flex; flex-wrap: wrap; justify-content: center; gap: 12px 16px; margin: 14px auto 0; max-width: 760px; padding: 14px 18px; text-align: left;
