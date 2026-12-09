@@ -57,7 +57,7 @@ if (!process.env.OPENROUTER_API_KEY) {
         const want = c.filters;
         const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
         if (!same([...f.cities].sort(), [...(want.cities || [])].map((x) => x.toUpperCase()).sort())) fail(c.id, `cities ${f.cities}`);
-        for (const k of ['startDate', 'endDate', 'minPrice', 'maxPrice']) if ((f[k] ?? null) !== (want[k] ?? null)) fail(c.id, `${k} ${f[k]} != ${want[k] ?? null}`);
+        for (const k of ['startDate', 'endDate', 'minPrice', 'maxPrice', 'builtFrom', 'builtThrough']) if ((f[k] ?? null) !== (want[k] ?? null)) fail(c.id, `${k} ${f[k]} != ${want[k] ?? null}`);
         if (c.unsupported?.length && !out.unsupported.length) fail(c.id, 'did not flag unavailable data');
         checkNumbers(c, out);
       }

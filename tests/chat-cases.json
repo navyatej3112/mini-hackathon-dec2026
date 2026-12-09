@@ -4,39 +4,124 @@
     {
       "id": "compare-raleigh-cary",
       "question": "Compare Raleigh and Cary at or below $500K from January through November 2026.",
-      "filters": { "cities": ["Raleigh", "Cary"], "startDate": "2026-01-01", "endDate": "2026-11-30", "maxPrice": 500000 },
+      "filters": {
+        "cities": [
+          "Raleigh",
+          "Cary"
+        ],
+        "startDate": "2026-01-01",
+        "endDate": "2026-11-30",
+        "maxPrice": 500000
+      },
       "expect": {
         "count": 4170,
-        "byCityCount": { "RALEIGH": 3643, "CARY": 527 },
+        "byCityCount": {
+          "RALEIGH": 3643,
+          "CARY": 527
+        },
         "medianPrice": 350000,
-        "answerIncludes": ["4,170 recorded sales", "Raleigh 3,643 sales", "Cary 527 sales"]
+        "answerIncludes": [
+          "4,170 recorded sales",
+          "Raleigh 3,643 sales",
+          "Cary 527 sales"
+        ]
       }
     },
     {
       "id": "apex-2024-under-600k",
       "question": "How many homes sold in Apex in 2024 for under $600K?",
-      "filters": { "cities": ["Apex"], "startDate": "2024-01-01", "endDate": "2024-12-31", "maxPrice": 599999 },
-      "expect": { "count": 1014, "medianPrice": 471000, "answerIncludes": ["1,014 recorded sales", "$471,000"] }
+      "filters": {
+        "cities": [
+          "Apex"
+        ],
+        "startDate": "2024-01-01",
+        "endDate": "2024-12-31",
+        "maxPrice": 599999
+      },
+      "expect": {
+        "count": 1014,
+        "medianPrice": 471000,
+        "answerIncludes": [
+          "1,014 recorded sales",
+          "$471,000"
+        ]
+      }
+    },
+    {
+      "id": "cary-2025-built-since-2020",
+      "question": "How many homes built since 2020 sold in Cary in 2025?",
+      "filters": {
+        "cities": [
+          "Cary"
+        ],
+        "startDate": "2025-01-01",
+        "endDate": "2025-12-31",
+        "builtFrom": 2020
+      },
+      "expect": {
+        "count": 361,
+        "medianPrice": 582500,
+        "answerIncludes": [
+          "361 recorded sales",
+          "built in or after 2020",
+          "$582,500"
+        ]
+      }
     },
     {
       "id": "highest-median-2025",
       "question": "Which city had the highest median sale price in 2025?",
-      "filters": { "cities": [], "startDate": "2025-01-01", "endDate": "2025-12-31" },
+      "filters": {
+        "cities": [],
+        "startDate": "2025-01-01",
+        "endDate": "2025-12-31"
+      },
       "rankBy": "median_price",
-      "expect": { "count": 19266, "medianPrice": 475000, "answerIncludes": ["Top 5 cities by median price: New Hill 130 sales, median $733,000"] }
+      "expect": {
+        "count": 19266,
+        "medianPrice": 475000,
+        "answerIncludes": [
+          "Top 5 cities by median price: New Hill 130 sales, median $733,000"
+        ]
+      }
     },
     {
       "id": "no-matches",
       "question": "How many homes sold in Zebulon in December 2026?",
-      "filters": { "cities": ["Zebulon"], "startDate": "2026-12-01", "endDate": "2026-12-31" },
-      "expect": { "count": 0, "answerIncludes": ["No recorded sales match", "The data covers qualified one-family sales from"] }
+      "filters": {
+        "cities": [
+          "Zebulon"
+        ],
+        "startDate": "2026-12-01",
+        "endDate": "2026-12-31"
+      },
+      "expect": {
+        "count": 0,
+        "answerIncludes": [
+          "No recorded sales match",
+          "The data covers qualified one-family sales from"
+        ]
+      }
     },
     {
       "id": "unavailable-bedrooms",
       "question": "How many 4-bedroom homes sold in Cary in 2025?",
-      "filters": { "cities": ["Cary"], "startDate": "2025-01-01", "endDate": "2025-12-31" },
-      "unsupported": ["Bedroom counts are not in the data, so this covers all one-family sales."],
-      "expect": { "count": 1818, "answerIncludes": ["Bedroom counts are not in the data"] }
+      "filters": {
+        "cities": [
+          "Cary"
+        ],
+        "startDate": "2025-01-01",
+        "endDate": "2025-12-31"
+      },
+      "unsupported": [
+        "Bedroom counts are not in the data, so this covers all one-family sales."
+      ],
+      "expect": {
+        "count": 1818,
+        "answerIncludes": [
+          "Bedroom counts are not in the data"
+        ]
+      }
     },
     {
       "id": "off-topic",

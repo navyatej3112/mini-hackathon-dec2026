@@ -82,6 +82,13 @@ const funnel = {
 const profile = { Disq_and_Qual_flag: {}, TYPE_AND_USE: {}, NUMBER_OF_CARDS: {} };
 const bump = (o, k) => (o[k] = (o[k] || 0) + 1);
 const rejectedDates = { missing: 0, unparseable: 0, beforeMin: 0, inFuture: 0 };
+const yearBuiltProfile = { valid: 0, missingOrInvalid: 0 };
+const THIS_YEAR = new Date().getUTCFullYear();
+// Year_Built: 0 / blank / outside 1700..next year -> 0 ("unknown").
+const builtYear = (v) => {
+  const n = Math.round(num(v));
+  return Number.isFinite(n) && n >= 1700 && n <= THIS_YEAR + 1 ? n : 0;
+};
 
 // Loose candidates (before the one-card and dedupe steps) kept only for the
 // test-query diagnostics in the build report.
@@ -103,7 +110,7 @@ for await (const ws of reader) {
       col = {};
       vals.forEach((h, i) => { if (h != null) col[str(h)] = i; });
       for (const need of ['REAL_ESTATE_ID', 'NUMBER_OF_CARDS', 'Total_sale_Price', 'Total_Sale_Date',
-        'HEATED_AREA', 'Disq_and_Qual_flag', 'TYPE_AND_USE', 'PHYSICAL_CITY', 'CITY']) {
+        'HEATED_AREA', 'Disq_and_Qual_flag', 'TYPE_AND_USE', 'PHYSICAL_CITY', 'CITY', 'Year_Built']) {
         if (col[need] == null) throw new Error(`Missing column ${need}`);
       }
       continue;
@@ -155,6 +162,7 @@ for await (const ws of reader) {
       date,
       price: Math.round(price),
       sqft: Math.round(sqft),
+      yearBuilt: builtYear(get('Year_Built')),
       cityCode,
     };
     // Deduplicate by property ID: keep the most recent sale.
@@ -165,6 +173,7 @@ for await (const ws of reader) {
 
 if (!sawSheet) throw new Error(`Sheet ${SHEET} not found in ${SRC}`);
 funnel.afterDedupe = byId.size;
+for (const r of byId.values()) yearBuiltProfile[r.yearBuilt ? 'valid' : 'missingOrInvalid']++;
 
 const records = [...byId.values()].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
 const cities = [...new Set(records.map((r) => r.city))].sort();
@@ -185,6 +194,7 @@ const dataset = {
     date: records.map((r) => r.date),
     price: records.map((r) => r.price),
     sqft: records.map((r) => r.sqft),
+    yearBuilt: records.map((r) => r.yearBuilt),
   },
 };
 
@@ -219,6 +229,7 @@ const report = {
   builtAt: dataset.builtAt,
   funnel,
   rejectedDatesAmongFlagAType01: rejectedDates,
+  yearBuilt: yearBuiltProfile,
   profile,
   output: { count: records.length, minDate: dataset.minDate, maxDate: dataset.maxDate, cities: cities.length },
   testQuery: {

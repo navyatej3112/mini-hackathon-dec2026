@@ -1,6 +1,6 @@
 {
   "source": "RealEstData12072026.xlsx",
-  "builtAt": "2026-12-09T15:12:06.929Z",
+  "builtAt": "2026-12-09T15:32:49.362Z",
   "funnel": {
     "rows": 474545,
     "qualifiedFlagA": 352896,
@@ -16,6 +16,10 @@
     "unparseable": 0,
     "beforeMin": 0,
     "inFuture": 0
+  },
+  "yearBuilt": {
+    "valid": 328427,
+    "missingOrInvalid": 0
   },
   "profile": {
     "Disq_and_Qual_flag": {
