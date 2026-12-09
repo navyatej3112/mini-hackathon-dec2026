@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { askQuestion, ChatUnavailable } from '../../../lib/chat-core.js';
+import { askQuestion, ChatUnavailable, publicReply } from '../../../lib/chat-core.js';
 
 export const runtime = 'nodejs';
 export const maxDuration = 30;
@@ -12,10 +12,7 @@ export async function POST(req) {
     return NextResponse.json({ error: 'Invalid JSON body.' }, { status: 400 });
   }
   try {
-    const out = await askQuestion(body?.question);
-    // Only what the client needs; the raw model reply stays server-side.
-    const { answered, answer, filters, result, unsupported, usage } = out;
-    return NextResponse.json({ answered, answer, filters, result, unsupported, usage });
+    return NextResponse.json(publicReply(await askQuestion(body?.question)));
   } catch (e) {
     if (e instanceof ChatUnavailable) {
       return NextResponse.json(

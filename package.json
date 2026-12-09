@@ -8,7 +8,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test:chat": "node scripts/chat-eval.mjs"
+    "test:chat": "node --env-file-if-exists=.env.local scripts/chat-eval.mjs"
   },
   "dependencies": {
     "next": "^16.5.1",

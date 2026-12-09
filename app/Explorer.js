@@ -171,7 +171,20 @@ export default function Explorer({ meta }) {
   const [messages, setMessages] = useState([]);
   const [asking, setAsking] = useState(false);
   const [tokens, setTokens] = useState(0);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [unread, setUnread] = useState(false);
   const thread = useRef(null);
+  const chatInput = useRef(null);
+  const openRef = useRef(false);
+  useEffect(() => { openRef.current = chatOpen; }, [chatOpen]);
+  useEffect(() => {
+    if (!chatOpen) return;
+    setUnread(false);
+    chatInput.current?.focus();
+    const esc = (e) => { if (e.key === 'Escape') setChatOpen(false); };
+    document.addEventListener('keydown', esc);
+    return () => document.removeEventListener('keydown', esc);
+  }, [chatOpen]);
   useEffect(() => { thread.current?.scrollTo({ top: thread.current.scrollHeight, behavior: 'smooth' }); }, [messages, asking]);
 
   async function ask(q) {
@@ -195,20 +208,26 @@ export default function Explorer({ meta }) {
         setTokens((t) => t + used);
         reply = { role: 'bot', text: body.answer, applied: body.answered && !!body.result, tokens: used };
         if (body.answered && body.result) {
-          // Same filters + same result the dashboard would compute.
+          // Same filters + same result the dashboard would compute; reveal it like Search does.
           reqId.current++; // drop any search still in flight
-          setLoading(false);
           setFilters(body.filters);
           setDraft(body.filters);
           setResult(body.result);
+          setSearched(true);
+          setLoading(false);
           setError('');
           syncUrl(body.filters);
+          instant.current = false;
+          setScrollTick((t) => t + 1);
+          // On phones the bottom sheet would hide the dashboard; the answer stays in the history.
+          if (window.matchMedia('(max-width: 760px)').matches) setChatOpen(false);
         }
       }
     } catch {
       reply = { role: 'bot', error: 'Chat is unavailable right now. The filters still work.' };
     } finally {
       setMessages((m) => [...m, reply]);
+      if (!openRef.current) setUnread(true);
       setAsking(false);
     }
   }
@@ -352,14 +371,23 @@ export default function Explorer({ meta }) {
           </footer>
         </main>
 
-        <aside className="chat" aria-label="Ask a question">
+        </div>
+      )}
+
+      <div className={`chat-widget${chatOpen ? ' open' : ''}`}>
+        {chatOpen && <button type="button" className="chat-scrim" aria-label="Close chat" onClick={() => setChatOpen(false)} tabIndex={-1} />}
+        <section id="chat-panel" className="chat-panel" role="dialog" aria-label="Emma" hidden={!chatOpen}>
           <div className="chat-head">
-            <h2>Ask the data</h2>
-            <p className="hint">AI turns your question into filters; every number is calculated from the records, not written by the model.</p>
+            <div>
+              <h2>Emma</h2>
+              <p className="hint">AI turns your question into filters; every number is calculated from the records, not written by the model.</p>
+            </div>
+            <button type="button" className="chat-close" aria-label="Close chat" onClick={() => setChatOpen(false)}>×</button>
           </div>
           <div className="thread" ref={thread} aria-live="polite">
             {messages.length === 0 && (
               <div className="examples">
+                <div className="msg bot welcome"><p>Hi, I’m Emma. Ask me about Wake County home sales.</p></div>
                 <span className="field-label">Try</span>
                 {EXAMPLES.map((ex) => <button key={ex} type="button" className="example" onClick={() => ask(ex)} disabled={asking}>{ex}</button>)}
               </div>
@@ -367,13 +395,13 @@ export default function Explorer({ meta }) {
             {messages.map((m, i) => (
               <div key={i} className={`msg ${m.role}`}>
                 {m.error ? <p className="error">{m.error}</p> : m.text.split('\n\n').map((p, j) => <p key={j}>{p}</p>)}
-                {m.applied && <p className="msg-note">Dashboard updated to match.{m.tokens ? ` · ${num(m.tokens)} tokens` : ''}</p>}
+                {m.applied && <p className="msg-note">{searched ? 'Dashboard updated to match.' : 'Results are on the dashboard below.'}{m.tokens ? ` · ${num(m.tokens)} tokens` : ''}</p>}
               </div>
             ))}
             {asking && <div className="msg bot typing" aria-label="Thinking"><span /><span /><span /></div>}
           </div>
           <form className="chat-form" onSubmit={(e) => { e.preventDefault(); ask(); }}>
-            <textarea rows={2} value={question} maxLength={500} placeholder="e.g. Compare Apex and Cary for homes built after 2015"
+            <textarea ref={chatInput} rows={2} value={question} maxLength={500} placeholder="e.g. Compare Apex and Cary for homes built after 2015"
               onChange={(e) => setQuestion(e.target.value)} aria-label="Your question"
               onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); ask(); } }} />
             <div className="chat-foot">
@@ -381,9 +409,17 @@ export default function Explorer({ meta }) {
               <button type="submit" disabled={asking || !question.trim()}>{asking ? 'Asking…' : 'Ask'}</button>
             </div>
           </form>
-        </aside>
-        </div>
-      )}
+        </section>
+        <button type="button" className="chat-fab" aria-expanded={chatOpen} aria-controls="chat-panel" onClick={() => setChatOpen((o) => !o)}>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z" />
+          </svg>
+          {chatOpen
+            ? <span className="fab-text"><strong>Close</strong></span>
+            : <span className="fab-text"><strong>Ask Emma</strong><small>Need help with the sales data?</small></span>}
+          {unread && !chatOpen && <span className="fab-dot" aria-label="New answer" />}
+        </button>
+      </div>
     </div>
   );
 }
