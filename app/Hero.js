@@ -29,22 +29,48 @@ function yearOf(f) {
   return f.startDate === `${y}-01-01` && f.endDate === `${y}-12-31` ? y : 'custom';
 }
 
-// Applies only complete years (or empty), so typing "19…" doesn't trigger errors.
-function YearInput({ value, onChange, placeholder, min, max, id }) {
-  const [draft, setDraft] = useState(value ?? '');
-  useEffect(() => { setDraft(value ?? ''); }, [value]);
+// Year field with its own validation message. Only valid years (or empty)
+// reach the filters; while the text is invalid the previous value is kept and
+// the search button stays disabled via onError.
+function yearError(text, touched, min, max) {
+  if (text === '') return '';
+  if (!/^\d+$/.test(text)) return 'Enter the year as 4 digits, e.g. 2015.';
+  if (text.length < 4) return touched ? 'Enter a 4-digit year, e.g. 2015.' : '';
+  if (text.length > 4) return 'Enter a 4-digit year, e.g. 2015.';
+  const n = Number(text);
+  if (max != null && n > max) return `No homes in the data were built after ${max}. Enter ${min}–${max}.`;
+  if (min != null && n < min) return `The oldest home in the data was built in ${min}. Enter ${min}–${max}.`;
+  return '';
+}
+
+function YearInput({ value, onChange, onError, placeholder, min, max }) {
+  const [text, setText] = useState(value == null ? '' : String(value));
+  const [touched, setTouched] = useState(false);
+  const errId = useId();
+  useEffect(() => { setText(value == null ? '' : String(value)); }, [value]);
+  const error = yearError(text, touched, min, max);
+  useEffect(() => { onError?.(error); }, [error]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => onError?.(''), []); // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <input id={id} type="number" inputMode="numeric" placeholder={placeholder} min={min} max={max} value={draft}
-      onChange={(e) => {
-        const v = e.target.value;
-        setDraft(v);
-        if (v === '') onChange(null);
-        else if (/^\d{4}$/.test(v)) {
-          const n = max != null && Number(v) > max ? max : Number(v); // no future build years
-          if (n !== Number(v)) setDraft(String(n));
-          onChange(n);
-        }
-      }} />
+    <>
+      <input type="text" inputMode="numeric" maxLength={6} placeholder={placeholder} value={text}
+        aria-invalid={!!error} aria-describedby={error ? errId : undefined}
+        onBlur={() => setTouched(true)}
+        onChange={(e) => {
+          const v = e.target.value.trim();
+          setText(v);
+          if (v === '') onChange(null);
+          else if (!yearError(v, true, min, max)) onChange(Number(v));
+        }} />
+      {error && (
+        <span className="field-error" id={errId} role="alert">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="10" /><path d="M12 7v6" /><path d="M12 17h.01" />
+          </svg>
+          {error}
+        </span>
+      )}
+    </>
   );
 }
 
@@ -97,7 +123,10 @@ export default function Hero({ meta, draft, setDraft, onSearch, busy, defaults, 
 
   const FIELDS = ['startDate', 'endDate', 'minPrice', 'maxPrice', 'builtFrom', 'builtThrough'];
   const changed = !!defaults && (draft.cities.length > 0 || FIELDS.some((k) => (draft[k] ?? null) !== (defaults[k] ?? null)));
-  const reset = () => { setOpen(null); setCityQuery(''); onReset?.(); };
+  const [yearErr, setYearErr] = useState({ from: '', through: '' });
+  const [resetCount, setResetCount] = useState(0); // remounts the year fields
+  const reset = () => { setOpen(null); setCityQuery(''); setYearErr({ from: '', through: '' }); setResetCount((n) => n + 1); onReset?.(); };
+  const blocked = !!problem || !!yearErr.from || !!yearErr.through;
 
   const moreCount = [draft.startDate && year === 'custom', draft.endDate && year === 'custom', draft.builtFrom, draft.builtThrough].filter(Boolean).length;
 
@@ -108,7 +137,7 @@ export default function Hero({ meta, draft, setDraft, onSearch, busy, defaults, 
         <h1 id="hero-title">What does your budget buy in Wake County?</h1>
         <p className="hero-sub">Search recorded one-family home sales from Wake County public property records.</p>
 
-        <form className="searchbar" ref={bar} onSubmit={(e) => { e.preventDefault(); if (!problem && !busy) onSearch(); }} aria-label="Search recorded sales">
+        <form className="searchbar" ref={bar} onSubmit={(e) => { e.preventDefault(); if (!blocked && !busy) onSearch(); }} aria-label="Search recorded sales">
           <div className="seg-field">
             <span className="seg-label" id={`${uid}-city`}>City</span>
             <button type="button" className="seg-btn" aria-labelledby={`${uid}-city`} aria-haspopup="dialog" aria-expanded={open === 'city'}
@@ -180,7 +209,7 @@ export default function Hero({ meta, draft, setDraft, onSearch, busy, defaults, 
             )}
           </div>
 
-          <button type="submit" className="search-btn" disabled={!!problem || busy}>
+          <button type="submit" className="search-btn" disabled={blocked || busy}>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
               <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
             </svg>
@@ -214,12 +243,14 @@ export default function Hero({ meta, draft, setDraft, onSearch, busy, defaults, 
               {meta.hasYearBuilt && (
                 <>
                   <label>Built from
-                    <YearInput placeholder={String(meta.builtMin)} min={meta.builtMin} max={meta.builtMax}
-                      value={draft.builtFrom} onChange={(v) => set({ builtFrom: v })} />
+                    <YearInput key={`from-${resetCount}`} placeholder={String(meta.builtMin)} min={meta.builtMin} max={meta.builtMax}
+                      value={draft.builtFrom} onChange={(v) => set({ builtFrom: v })}
+                      onError={(e) => setYearErr((x) => (x.from === e ? x : { ...x, from: e }))} />
                   </label>
                   <label>Built through
-                    <YearInput placeholder={String(meta.builtMax)} min={meta.builtMin} max={meta.builtMax}
-                      value={draft.builtThrough} onChange={(v) => set({ builtThrough: v })} />
+                    <YearInput key={`through-${resetCount}`} placeholder={String(meta.builtMax)} min={meta.builtMin} max={meta.builtMax}
+                      value={draft.builtThrough} onChange={(v) => set({ builtThrough: v })}
+                      onError={(e) => setYearErr((x) => (x.through === e ? x : { ...x, through: e }))} />
                   </label>
                 </>
               )}
