@@ -72,9 +72,9 @@ function ResultsSkeleton() {
 }
 
 export default function Explorer({ meta }) {
-  const latest = meta.years[0];
+  // No sale-date limits by default: "All years", empty date fields.
   const defaults = {
-    cities: [], startDate: `${latest}-01-01`, endDate: `${latest}-12-31`,
+    cities: [], startDate: null, endDate: null,
     minPrice: null, maxPrice: null, builtFrom: null, builtThrough: null,
   };
   const [draft, setDraft] = useState(defaults); // what the search bar shows; applied on Search
