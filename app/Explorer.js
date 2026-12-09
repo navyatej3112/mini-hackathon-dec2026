@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import Hero from './Hero.js';
 import {
   BarChart, CityTable, Histogram, LineChart, METRICS, downloadCsv, num, periodLabel, title, usd, useCityColors,
 } from './charts.js';
@@ -48,68 +49,6 @@ function fromQuery(search) {
   return f;
 }
 
-// ------------------------------------------------------------ city dropdown
-function CityPicker({ cities, value, onChange }) {
-  const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState('');
-  const root = useRef(null);
-  useEffect(() => {
-    if (!open) return;
-    const close = (e) => { if (!root.current?.contains(e.target)) setOpen(false); };
-    const esc = (e) => { if (e.key === 'Escape') setOpen(false); };
-    document.addEventListener('mousedown', close);
-    document.addEventListener('keydown', esc);
-    return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', esc); };
-  }, [open]);
-  const shown = cities.filter((c) => c.toLowerCase().includes(query.trim().toLowerCase()));
-  const toggle = (c) => onChange(value.includes(c) ? value.filter((x) => x !== c) : [...value, c]);
-  const summary = value.length === 0 ? 'All cities' : value.length <= 2 ? value.map(title).join(', ') : `${value.length} cities selected`;
-  return (
-    <div className="picker" ref={root}>
-      <span className="field-label">Cities</span>
-      <button type="button" className="picker-btn" aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-        <span>{summary}</span><span aria-hidden="true" className="caret">▾</span>
-      </button>
-      {open && (
-        <div className="picker-pop">
-          <input type="search" placeholder="Search cities" value={query} autoFocus aria-label="Search cities"
-            onChange={(e) => setQuery(e.target.value)} />
-          <div className="picker-actions">
-            <button type="button" className="link" onClick={() => onChange([...new Set([...value, ...shown])])}>Select {query ? 'shown' : 'all'}</button>
-            <button type="button" className="link" onClick={() => onChange([])}>Clear</button>
-          </div>
-          <ul role="listbox" aria-multiselectable="true" aria-label="Cities">
-            {shown.map((c) => (
-              <li key={c}>
-                <label className="check">
-                  <input type="checkbox" checked={value.includes(c)} onChange={() => toggle(c)} />
-                  {title(c)}
-                </label>
-              </li>
-            ))}
-            {!shown.length && <li className="muted">No match</li>}
-          </ul>
-        </div>
-      )}
-    </div>
-  );
-}
-
-// Applies only complete years (or empty), so typing "19…" doesn't trigger errors.
-function YearInput({ value, onChange, placeholder, min, max }) {
-  const [draft, setDraft] = useState(value ?? '');
-  useEffect(() => { setDraft(value ?? ''); }, [value]);
-  return (
-    <input type="number" inputMode="numeric" className="year" placeholder={placeholder} min={min} max={max} value={draft}
-      onChange={(e) => {
-        const v = e.target.value;
-        setDraft(v);
-        if (v === '') onChange(null);
-        else if (/^\d{4}$/.test(v)) onChange(Number(v));
-      }} />
-  );
-}
-
 function Insights({ items, label = 'What this shows' }) {
   if (!items?.length) return null;
   return (
@@ -121,62 +60,87 @@ function Insights({ items, label = 'What this shows' }) {
 }
 
 // ------------------------------------------------------------ main
-export default function Explorer({ meta, initialFilters, initialResult }) {
-  const [filters, setFilters] = useState(initialFilters);
-  const [result, setResult] = useState(initialResult);
+function ResultsSkeleton() {
+  return (
+    <div className="skeleton" role="status" aria-live="polite">
+      <span className="sr-only">Searching recorded sales…</span>
+      <div className="stats">{[0, 1, 2, 3].map((i) => <div key={i} className="stat sk"><span /><strong /></div>)}</div>
+      <div className="card sk-chart" />
+      <div className="card sk-chart short" />
+    </div>
+  );
+}
+
+export default function Explorer({ meta }) {
+  const latest = meta.years[0];
+  const defaults = {
+    cities: [], startDate: `${latest}-01-01`, endDate: `${latest}-12-31`,
+    minPrice: null, maxPrice: null, builtFrom: null, builtThrough: null,
+  };
+  const [draft, setDraft] = useState(defaults); // what the search bar shows; applied on Search
+  const [filters, setFilters] = useState(defaults); // what the results show
+  const [result, setResult] = useState(null);
+  const [searched, setSearched] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [metric, setMetric] = useState('medianPrice');
   const [views, setViews] = useState(['bar', 'line']);
   const [showOverall, setShowOverall] = useState(true);
   const [copied, setCopied] = useState(false);
-  const skipNext = useRef(true); // the first render already has server-computed numbers
-  const fromChat = useRef(false); // chat responses arrive with their own result
+  const [scrollTick, setScrollTick] = useState(0);
+  const reqId = useRef(0);
+  const instant = useRef(false);
+  const resultsRef = useRef(null);
+  const heroRef = useRef(null);
 
-  // Restore filters from a shared link.
+  const syncUrl = (f) => {
+    const q = toQuery(f);
+    window.history.replaceState(null, '', q ? `?${q}` : window.location.pathname);
+  };
+
+  async function search(f, { jump = 'smooth' } = {}) {
+    const id = ++reqId.current;
+    setFilters(f);
+    setSearched(true);
+    setLoading(true);
+    setError('');
+    syncUrl(f);
+    instant.current = jump !== 'smooth';
+    setScrollTick((t) => t + 1);
+    try {
+      const res = await fetch('/api/analyze', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ filters: f }),
+      });
+      const body = await res.json();
+      if (!res.ok) throw new Error(body.error || 'Could not compute results.');
+      if (id === reqId.current) setResult(body.result);
+    } catch (e) {
+      if (id === reqId.current) setError(e.message || 'Could not compute results.');
+    } finally {
+      if (id === reqId.current) setLoading(false);
+    }
+  }
+
+  // Existing share links open their saved results directly.
   useEffect(() => {
     const f = fromQuery(window.location.search);
-    if (f) setFilters(f);
+    if (f) { setDraft(f); search(f, { jump: 'auto' }); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Scroll once the results section has rendered.
   useEffect(() => {
-    // Leave the URL alone on the first render so a shared link can be read.
-    if (skipNext.current) { skipNext.current = false; return; }
-    const q = toQuery(filters);
-    window.history.replaceState(null, '', q ? `?${q}` : window.location.pathname);
-    if (fromChat.current) { fromChat.current = false; return; }
-    const ctl = new AbortController();
-    setLoading(true);
-    const t = setTimeout(async () => {
-      try {
-        const res = await fetch('/api/analyze', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ filters }),
-          signal: ctl.signal,
-        });
-        const body = await res.json();
-        if (!res.ok) throw new Error(body.error || 'Could not compute results.');
-        setResult(body.result);
-        setError('');
-      } catch (e) {
-        if (e.name !== 'AbortError') setError(e.message);
-      } finally {
-        if (!ctl.signal.aborted) setLoading(false);
-      }
-    }, 250);
-    return () => { clearTimeout(t); ctl.abort(); };
-  }, [filters]);
+    if (!scrollTick) return;
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    resultsRef.current?.scrollIntoView({ behavior: instant.current || reduce ? 'auto' : 'smooth', block: 'start' });
+  }, [scrollTick]);
 
-  const set = (patch) => setFilters((f) => ({ ...f, ...patch }));
-  const year = yearOf(filters);
-  const setYear = (v) => {
-    if (v === 'all') set({ startDate: null, endDate: null });
-    else if (v !== 'custom') set({ startDate: `${v}-01-01`, endDate: `${v}-12-31` });
+  const toTop = () => {
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    heroRef.current?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
   };
-  const defaults = { cities: [], startDate: `${meta.years[0]}-01-01`, endDate: `${meta.years[0]}-12-31`, minPrice: null, maxPrice: null, builtFrom: null, builtThrough: null };
-  const reset = () => setFilters(defaults);
-  const numberOrNull = (v) => (v === '' ? null : Number(v));
   const toggleView = (id) => setViews((v) => (v.includes(id) ? v.filter((x) => x !== id) : VIEWS.map((x) => x.id).filter((x) => v.includes(x) || x === id)));
 
   const share = async () => {
@@ -187,19 +151,20 @@ export default function Explorer({ meta, initialFilters, initialResult }) {
     } catch { /* clipboard blocked: the URL bar already has the link */ }
   };
 
-  // Active-filter chips
+  // Read-only summary of the applied search
   const chips = [];
-  for (const c of filters.cities) chips.push({ key: `c-${c}`, text: title(c), clear: () => set({ cities: filters.cities.filter((x) => x !== c) }) });
-  if (filters.startDate || filters.endDate) chips.push({ key: 'sold', text: `Sold ${filters.startDate ? pretty(filters.startDate) : '…'} – ${filters.endDate ? pretty(filters.endDate) : '…'}`, clear: () => set({ startDate: null, endDate: null }) });
-  if (filters.minPrice || filters.maxPrice) chips.push({ key: 'price', text: `${filters.minPrice ? usd(filters.minPrice) : '$0'} – ${filters.maxPrice ? usd(filters.maxPrice) : 'no max'}`, clear: () => set({ minPrice: null, maxPrice: null }) });
-  if (filters.builtFrom || filters.builtThrough) chips.push({ key: 'built', text: `Built ${filters.builtFrom ?? '…'} – ${filters.builtThrough ?? '…'}`, clear: () => set({ builtFrom: null, builtThrough: null }) });
+  if (filters.cities.length) chips.push({ key: 'cities', text: filters.cities.length <= 3 ? filters.cities.map(title).join(', ') : `${filters.cities.length} cities` });
+  else chips.push({ key: 'cities', text: 'All cities' });
+  if (filters.startDate || filters.endDate) chips.push({ key: 'sold', text: `Sold ${filters.startDate ? pretty(filters.startDate) : '…'} – ${filters.endDate ? pretty(filters.endDate) : '…'}` });
+  if (filters.minPrice || filters.maxPrice) chips.push({ key: 'price', text: filters.minPrice && filters.maxPrice ? `${usd(filters.minPrice)} – ${usd(filters.maxPrice)}` : filters.maxPrice ? `Up to ${usd(filters.maxPrice)}` : `${usd(filters.minPrice)}+` });
+  if (filters.builtFrom || filters.builtThrough) chips.push({ key: 'built', text: `Built ${filters.builtFrom ?? '…'} – ${filters.builtThrough ?? '…'}` });
 
-  // Chart data
-  const barRows = filters.cities.length ? result.byCity : result.byCity.slice(0, COMPARE_DEFAULT);
-  const lineCities = result.series.lines.map((l) => l.city);
+  // Chart data (only meaningful once a result exists)
+  const barRows = result ? (filters.cities.length ? result.byCity : result.byCity.slice(0, COMPARE_DEFAULT)) : [];
+  const lineCities = result ? result.series.lines.map((l) => l.city) : [];
   const colorOf = useCityColors(lineCities);
   const hiddenLines = lineCities.filter((c) => !colorOf(c)).length;
-  const gran = result.series.granularity === 'month' ? 'month' : 'year';
+  const gran = result?.series.granularity === 'month' ? 'month' : 'year';
 
   // ------------------------------------------------------------ chat
   const [question, setQuestion] = useState('');
@@ -231,10 +196,13 @@ export default function Explorer({ meta, initialFilters, initialResult }) {
         reply = { role: 'bot', text: body.answer, applied: body.answered && !!body.result, tokens: used };
         if (body.answered && body.result) {
           // Same filters + same result the dashboard would compute.
-          fromChat.current = true;
+          reqId.current++; // drop any search still in flight
+          setLoading(false);
           setFilters(body.filters);
+          setDraft(body.filters);
           setResult(body.result);
           setError('');
+          syncUrl(body.filters);
         }
       }
     } catch {
@@ -245,113 +213,82 @@ export default function Explorer({ meta, initialFilters, initialResult }) {
     }
   }
 
+  const noMatch = !!result && result.count === 0;
+
   return (
     <div className="app">
-      <header className="topbar">
-        <div>
-          <p className="eyebrow">Wake County, NC · public property records</p>
-          <h1>Home Sales Explorer</h1>
-        </div>
-        <div className="topbar-actions">
-          <button type="button" className="ghost" onClick={share}>{copied ? 'Link copied' : 'Copy share link'}</button>
-          <button type="button" className="ghost" onClick={() => downloadCsv(result.byCity, 'wake-home-sales-by-city.csv')} disabled={!result.count}>Export CSV</button>
-        </div>
-      </header>
+      <div ref={heroRef}>
+        <Hero meta={meta} draft={draft} setDraft={setDraft} busy={loading} onSearch={() => search(draft)} />
+      </div>
 
-      <div className="layout">
-        <main className="main">
-          <section className="card filters-card" aria-label="Filters">
-            <div className="filters">
-              <CityPicker cities={meta.cities} value={filters.cities} onChange={(cities) => set({ cities })} />
-              <label>
-                Sale year
-                <select value={year} onChange={(e) => setYear(e.target.value)}>
-                  <option value="all">All years</option>
-                  {meta.years.map((y) => <option key={y} value={y}>{y}</option>)}
-                  {year === 'custom' && <option value="custom">Custom range</option>}
-                </select>
-              </label>
-              <label>
-                Sold from
-                <input type="date" value={filters.startDate || ''} min={meta.minDate} max={meta.maxDate}
-                  onChange={(e) => set({ startDate: e.target.value || null })} />
-              </label>
-              <label>
-                Sold through
-                <input type="date" value={filters.endDate || ''} min={meta.minDate}
-                  onChange={(e) => set({ endDate: e.target.value || null })} />
-              </label>
-              {meta.hasYearBuilt && (
-                <>
-                  <label>
-                    Built from
-                    <YearInput placeholder={String(meta.builtMin)} min={meta.builtMin} max={meta.builtMax}
-                      value={filters.builtFrom} onChange={(v) => set({ builtFrom: v })} />
-                  </label>
-                  <label>
-                    Built through
-                    <YearInput placeholder={String(meta.builtMax)} min={meta.builtMin} max={meta.builtMax}
-                      value={filters.builtThrough} onChange={(v) => set({ builtThrough: v })} />
-                  </label>
-                </>
-              )}
-              <label>
-                Min price ($)
-                <input type="number" inputMode="numeric" min="0" step="10000" placeholder="No minimum"
-                  value={filters.minPrice ?? ''} onChange={(e) => set({ minPrice: numberOrNull(e.target.value) })} />
-              </label>
-              <label>
-                Max price ($)
-                <input type="number" inputMode="numeric" min="0" step="10000" placeholder="No limit"
-                  value={filters.maxPrice ?? ''} onChange={(e) => set({ maxPrice: numberOrNull(e.target.value) })} />
-              </label>
-              <button type="button" className="ghost reset" onClick={reset}>Reset</button>
+      {searched && (
+        <div className="layout" ref={resultsRef} id="results">
+          <main className="main">
+            <div className="results-head">
+              <div>
+                <p className="eyebrow">Results · recorded sales</p>
+                <div className="chips" aria-label="Searched filters">
+                  {chips.map((c) => <span key={c.key} className="chip">{c.text}</span>)}
+                </div>
+              </div>
+              <div className="topbar-actions">
+                <button type="button" className="ghost" onClick={toTop}>Edit search</button>
+                <button type="button" className="ghost" onClick={share} disabled={!result}>{copied ? 'Link copied' : 'Copy share link'}</button>
+                <button type="button" className="ghost" onClick={() => downloadCsv(result.byCity, 'wake-home-sales-by-city.csv')} disabled={!result?.count}>Export CSV</button>
+              </div>
             </div>
-            {chips.length > 0 && (
-              <div className="chips" aria-label="Active filters">
-                {chips.map((c) => (
-                  <span key={c.key} className="chip">
-                    {c.text}
-                    <button type="button" aria-label={`Remove ${c.text}`} onClick={c.clear}>×</button>
-                  </span>
-                ))}
+
+            {error && (
+              <div className="error" role="alert">
+                {error}{' '}
+                <button type="button" className="link" onClick={() => search(filters, { jump: 'none' })}>Try again</button>
               </div>
             )}
-          </section>
 
-          <section aria-label="Results" aria-busy={loading} className={loading ? 'results loading' : 'results'}>
-            <p className="range">
-              {result.count > 0
-                ? <>Sales recorded <strong>{pretty(result.dateRange.first)}</strong> to <strong>{pretty(result.dateRange.last)}</strong></>
-                : <>No recorded sales match these filters</>}
-              <span> · data covers {pretty(result.dataRange.min)} to {pretty(result.dataRange.max)}</span>
-            </p>
-            {error && <p className="error" role="alert">{error}</p>}
+            {!result && loading && <ResultsSkeleton />}
 
-            <div className="stats">
-              <div className="stat"><span>Recorded sales</span><strong>{num(result.count)}</strong></div>
-              <div className="stat"><span>Median sale price</span><strong>{usd(result.medianPrice)}</strong></div>
-              <div className="stat"><span>Median price per sq ft</span><strong>{usd(result.medianPpsf)}</strong></div>
-              <div className="stat"><span>Median heated area</span><strong>{result.medianSqft ? `${num(result.medianSqft)} sq ft` : '—'}</strong></div>
-              {meta.hasYearBuilt && <div className="stat"><span>Median year built</span><strong>{result.medianYearBuilt ?? '—'}</strong></div>}
-            </div>
+            {result && (
+              <section aria-label="Results" aria-busy={loading} className={loading ? 'results loading' : 'results'}>
+                {loading && <p className="searching" role="status">Searching recorded sales…</p>}
+                <p className="range">
+                  {result.count > 0
+                    ? <>Sales recorded <strong>{pretty(result.dateRange.first)}</strong> to <strong>{pretty(result.dateRange.last)}</strong></>
+                    : <>No recorded sales match this search</>}
+                  <span> · data covers {pretty(result.dataRange.min)} to {pretty(result.dataRange.max)}</span>
+                </p>
 
-            <div className="card toolbar">
-              <div className="views" role="group" aria-label="Chart types">
-                <span className="field-label">Charts</span>
-                {VIEWS.map((v) => (
-                  <label key={v.id} className="check pill">
-                    <input type="checkbox" checked={views.includes(v.id)} onChange={() => toggleView(v.id)} />
-                    {v.label}
-                  </label>
-                ))}
-              </div>
-              <div className="seg" role="group" aria-label="Measure">
-                {Object.entries(METRICS).map(([k, m]) => (
-                  <button key={k} type="button" aria-pressed={metric === k} onClick={() => setMetric(k)}>{m.label}</button>
-                ))}
-              </div>
-            </div>
+                {noMatch ? (
+                  <div className="card nomatch" role="status">
+                    <h2>No recorded sales match</h2>
+                    <p>Nothing in the Wake County records fits every filter you chose. Try widening the price range, picking more cities or years, or removing the built-year limits.</p>
+                    <button type="button" onClick={toTop}>Edit search</button>
+                  </div>
+                ) : (
+                  <>
+                    <div className="stats">
+                      <div className="stat"><span>Recorded sales</span><strong>{num(result.count)}</strong></div>
+                      <div className="stat"><span>Median sale price</span><strong>{usd(result.medianPrice)}</strong></div>
+                      <div className="stat"><span>Median price per sq ft</span><strong>{usd(result.medianPpsf)}</strong></div>
+                      <div className="stat"><span>Median heated area</span><strong>{result.medianSqft ? `${num(result.medianSqft)} sq ft` : '—'}</strong></div>
+                      {meta.hasYearBuilt && <div className="stat"><span>Median year built</span><strong>{result.medianYearBuilt ?? '—'}</strong></div>}
+                    </div>
+
+                    <div className="card toolbar">
+                      <div className="views" role="group" aria-label="Chart types">
+                        <span className="field-label">Charts</span>
+                        {VIEWS.map((v) => (
+                          <label key={v.id} className="check pill">
+                            <input type="checkbox" checked={views.includes(v.id)} onChange={() => toggleView(v.id)} />
+                            {v.label}
+                          </label>
+                        ))}
+                      </div>
+                      <div className="seg" role="group" aria-label="Measure">
+                        {Object.entries(METRICS).map(([k, m]) => (
+                          <button key={k} type="button" aria-pressed={metric === k} onClick={() => setMetric(k)}>{m.label}</button>
+                        ))}
+                      </div>
+                    </div>
 
             {views.length === 0 && <p className="empty card">Pick at least one chart type above.</p>}
 
@@ -403,7 +340,10 @@ export default function Explorer({ meta, initialFilters, initialResult }) {
                 <CityTable rows={result.byCity} />
               </div>
             )}
-          </section>
+                  </>
+                )}
+              </section>
+            )}
 
           <footer className="foot">
             Source: Wake County real estate data, sheet {meta.sheet}. Qualified (flag A) one-family (type 01) sales with a positive price and heated area;
@@ -442,7 +382,8 @@ export default function Explorer({ meta, initialFilters, initialResult }) {
             </div>
           </form>
         </aside>
-      </div>
+        </div>
+      )}
     </div>
   );
 }

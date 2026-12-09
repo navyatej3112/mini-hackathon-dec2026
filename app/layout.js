@@ -8,6 +8,10 @@ export const metadata = {
 export default function RootLayout({ children }) {
   return (
     <html lang="en">
+      <head>
+        <link rel="preload" as="image" href="/hero.jpg" media="(min-width: 761px)" />
+        <link rel="preload" as="image" href="/hero-sm.jpg" media="(max-width: 760px)" />
+      </head>
       <body>{children}</body>
     </html>
   );
